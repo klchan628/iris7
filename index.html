@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>《玩具日》互動學習</title>
+    <style>
+        /* === 基礎設定 === */
+        body {
+            margin: 0; padding: 0;
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif;
+            overflow: hidden;
+            background-color: #E0F7FA;
+            user-select: none; -webkit-user-select: none; touch-action: none;
+            height: 100vh; width: 100vw;
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* === 視覺游標 === */
+        #visual-cursor {
+            position: fixed; width: 40px; height: 40px;
+            border: 4px solid #00BCD4; border-radius: 50%;
+            pointer-events: none; z-index: 9999;
+            transform: translate(-50%, -50%); display: none;
+            box-shadow: 0 0 15px rgba(0, 188, 212, 0.5);
+        }
+
+        /* === 設定頁面 === */
+        #scene-setup {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #FFF9C4;
+            z-index: 100;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: flex-start;
+            padding-top: 10px; overflow-y: auto;
+        }
+
+        .section {
+            width: 90%; max-width: 700px; margin-bottom: 15px; padding: 15px;
+            border: 3px solid #FFB300; border-radius: 15px;
+            background: #fff; text-align: center;
+            box-shadow: 0 6px 12px rgba(0,0,0,0.1);
+        }
+
+        h1 { margin: 10px 0 20px 0; font-size: 36px; color: #E65100; text-shadow: 2px 2px 4px rgba(0,0,0,0.1); }
+        label { font-size: 20px; font-weight: bold; display: block; margin-bottom: 10px; color: #333; }
+
+        /* 背景按鈕 */
+        .bg-grid { display: flex; justify-content: center; gap: 15px; flex-wrap: wrap; }
+        .bg-option {
+            width: 60px; height: 60px;
+            border: 3px solid #ccc; border-radius: 12px; cursor: pointer;
+        }
+        .bg-option.active { border-color: #FF8F00; transform: scale(1.15); box-shadow: 0 0 10px #FF8F00; }
+        .bg-blue { background: #E0F7FA; }
+        .bg-green { background: #E8F5E9; }
+        .bg-yellow { background: #FFF9C4; }
+
+        /* 課文物件選擇器 */
+        .item-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 15px; margin-top: 10px; }
+        .item-select-btn {
+            background: #FFF; border: 3px solid #ddd; border-radius: 15px;
+            padding: 15px 5px; cursor: pointer; transition: all 0.2s;
+            display: flex; flex-direction: column; align-items: center; opacity: 0.5;
+        }
+        .item-select-btn.selected { 
+            background: #E3F2FD; border: 4px solid #1E88E5; opacity: 1; 
+            transform: scale(1.05); box-shadow: 0 0 12px rgba(30, 136, 229, 0.4);
+        }
+        .item-select-btn span.emoji { font-size: 45px; margin-bottom: 5px; }
+
+        #btn-start {
+            width: 80%; max-width: 350px; padding: 15px; font-size: 26px;
+            background: #4CAF50; color: white; border: 3px solid #388E3C; border-radius: 50px;
+            font-weight: bold; cursor: pointer; box-shadow: 0 6px #2E7D32; margin-bottom: 30px;
+        }
+        #btn-start:active { transform: translateY(4px); box-shadow: 0 2px #2E7D32; }
+
+        /* === 遊戲畫面 === */
+        #scene-game {
+            display: none; position: relative; width: 100%; height: 100%;
+            overflow: hidden;
+        }
+
+        #hud-container {
+            position: absolute; top: 15px; left: 15px;
+            display: flex; align-items: flex-start; pointer-events: none; z-index: 50;
+        }
+        #basket-icon { font-size: 70px; z-index: 2; filter: drop-shadow(3px 3px 5px rgba(0,0,0,0.3)); }
+        #collection-area {
+            background: rgba(255,255,255,0.9); border-radius: 20px;
+            padding: 10px 20px; min-width: 150px; min-height: 60px;
+            display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+            border: 4px solid #FFB300; margin-left: -20px; padding-left: 30px;
+        }
+
+        /* 課文玩具樣式 */
+        .game-item {
+            position: absolute; font-size: 5em; cursor: pointer; 
+            filter: drop-shadow(0 8px 15px rgba(0,0,0,0.3)); 
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.5s;
+            opacity: 0; 
+            animation: float 3s ease-in-out infinite;
+        }
+        
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-15px); }
+            100% { transform: translateY(0px); }
+        }
+
+        .item-focus { transform: scale(1.3) !important; filter: drop-shadow(0 0 25px #FFF176) !important; animation: none; }
+        .item-locked { transform: scale(1.6) !important; filter: drop-shadow(0 0 40px #FFEB3B) !important; z-index: 100 !important; animation: none; }
+
+        /* 開場文字標題 */
+        #intro-display {
+            display: none; position: absolute; top: 50%; left: 50%;
+            transform: translate(-50%, -50%); font-size: 4em; color: #E65100;
+            font-weight: bold; text-align: center; width: 100%;
+            text-shadow: 0px 0px 20px rgba(255,255,255,0.9); z-index: 150;
+        }
+
+        #scene-end {
+            display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 249, 196, 0.95); z-index: 200;
+            flex-direction: column; align-items: center; justify-content: center; color: #E65100;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="visual-cursor"></div>
+    
+    <div id="scene-setup">
+        <h1>🧸《玩具日》互動學習 🧸</h1>
+        
+        <div class="section">
+            <label>1. 背景音樂 (可選歡快的兒歌)</label>
+            <div style="background:#FFFDE7; padding:15px; border-radius:10px;">
+                <input type="file" id="local-music-input" accept="audio/*" style="display:none;">
+                <label for="local-music-input" style="background:#03A9F4; color:white; padding:12px; border-radius:25px; cursor:pointer; font-size: 18px;">📂 選擇音樂檔案</label>
+                <p id="file-name-display" style="font-size:16px; margin-top:10px;">(未選取檔案)</p>
+                <audio id="bgm-player" controls loop style="width: 100%; margin-top:10px;"></audio>
+            </div>
+        </div>
+
+        <div class="section">
+            <label>2. 學習場景色調</label>
+            <div class="bg-grid">
+                <div class="bg-option bg-blue active" onclick="setBg('blue', this)"></div>
+                <div class="bg-option bg-green" onclick="setBg('green', this)"></div>
+                <div class="bg-option bg-yellow" onclick="setBg('yellow', this)"></div>
+            </div>
+            <p id="bg-text" style="margin-top:10px; font-size:18px; font-weight:bold; color:#555;">課室淺藍</p>
+        </div>
+
+        <div class="section">
+            <label>3. 課文玩具 (點擊選取)</label>
+            <div class="item-grid" id="item-selection-container"></div>
+        </div>
+
+        <div class="section">
+            <label>4. 玩具大小: <span id="txt-size">25%</span></label>
+            <input type="range" id="inp-size" min="15" max="40" value="25" style="width:100%; height:20px;" oninput="uiUpdate()">
+        </div>
+
+        <button id="btn-start" onclick="gameStart()">▶️ 開始上課 ▶️</button>
+    </div>
+
+    <div id="scene-game">
+        <div style="position:absolute; top:15px; right:15px; z-index:100;">
+            <button onclick="goHome()" style="padding:12px 25px; background:#F44336; color:white; border:none; border-radius:25px; font-size:20px; font-weight:bold; cursor:pointer; box-shadow: 0 4px #B71C1C;">🏠 返回</button>
+        </div>
+        
+        <div id="hud-container">
+            <div id="basket-icon">📦</div> <div id="collection-area">
+                <span style="color:#333; font-weight:bold; font-size:22px;">玩具箱: </span>
+            </div>
+        </div>
+
+        <div id="intro-display">今天是玩具日🧸</div>
+    </div>
+
+    <div id="scene-end">
+        <h1 style="font-size:4em; margin-bottom: 10px;">好叻呀！🌟</h1>
+        <p style="font-size:2em; color:#333; margin-top: 0; text-align: center; padding: 0 20px;">最後小美邀請小樂一起玩遊戲，真開心！</p>
+        <div id="end-collection" style="font-size:3.5em; margin:30px; background:white; padding:20px; border-radius:20px; border:4px dashed #FFB300;"></div>
+        <button id="btn-start" onclick="goHome()">再來玩一次</button>
+    </div>
+
+    <script>
+        const bgmPlayer = document.getElementById('bgm-player');
+        const musicInput = document.getElementById('local-music-input');
+        
+        musicInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                bgmPlayer.src = URL.createObjectURL(file);
+                document.getElementById('file-name-display').innerText = "✅ " + file.name;
+                bgmPlayer.play();
+            }
+        });
+
+        // === 課文玩具資料庫 ===
+        const allItemsDB = [
+            { id: 'mole', emoji: '🐹', name: '打地鼠', text: '良仔帶了打地鼠' },
+            { id: 'pet', emoji: '🐶', name: '小寵物', text: '麗麗帶了模擬小寵物' },
+            { id: 'game', emoji: '🎮', name: '遊戲機', text: '保兒帶了電子遊戲機' },
+            { id: 'jet', emoji: '✈️', name: '戰鬥機', text: '戰鬥機是百強心愛的玩具' },
+            { id: 'book', emoji: '📖', name: '圖書', text: '小樂獨自在一角看圖書' }
+        ];
+
+        var config = { bg: 'blue', sizeVW: 25, activeItems: [] };
+        // state.target: 設定要找齊幾個玩具才過關 (預設5個，讓每個玩具剛好出一次)
+        var state = { score: 0, target: 5, playing: false, timer: null }; 
+
+        window.onload = function() {
+            const container = document.getElementById('item-selection-container');
+            allItemsDB.forEach(item => {
+                const btn = document.createElement('div');
+                btn.className = 'item-select-btn selected';
+                btn.dataset.id = item.id;
+                btn.onclick = function() { this.classList.toggle('selected'); };
+                btn.innerHTML = `<span class="emoji">${item.emoji}</span><span style="font-size:18px; font-weight:bold; color:#333;">${item.name}</span>`;
+                container.appendChild(btn);
+            });
+            if(!bgmPlayer.src) bgmPlayer.src = "https://www.chosic.com/wp-content/uploads/2021/04/Carefree(chosic.com).mp3"; 
+        };
+
+        function uiUpdate() {
+            config.sizeVW = document.getElementById('inp-size').value;
+            document.getElementById('txt-size').innerText = config.sizeVW + '%';
+        }
+
+        function setBg(type, el) {
+            config.bg = type;
+            document.querySelectorAll('.bg-option').forEach(o => o.classList.remove('active'));
+            el.classList.add('active');
+            var names = {'blue':'課室淺藍', 'green':'草地淺綠', 'yellow':'遊戲室淺黃'};
+            document.getElementById('bg-text').innerText = names[type];
+        }
+
+        function gameStart() {
+            config.activeItems = [];
+            document.querySelectorAll('.item-select-btn.selected').forEach(btn => {
+                config.activeItems.push(allItemsDB.find(v => v.id === btn.dataset.id));
+            });
+            
+            if(config.activeItems.length === 0) return alert("請至少選擇一個玩具！");
+
+            document.getElementById('scene-setup').style.display = 'none';
+            const game = document.getElementById('scene-game');
+            game.style.display = 'block';
+
+            if(config.bg === 'blue') game.style.background = '#E0F7FA';
+            else if(config.bg === 'green') game.style.background = '#E8F5E9';
+            else game.style.background = '#FFF9C4';
+
+            state.score = 0;
+            state.playing = true;
+            document.getElementById('collection-area').innerHTML = '<span style="color:#333; font-weight:bold; font-size:22px;">玩具箱: </span>';
+            
+            // --- 播放過場與語音 ---
+            const introDiv = document.getElementById('intro-display');
+            introDiv.style.display = 'block';
+            introDiv.style.opacity = '1';
+
+            window.speechSynthesis.cancel();
+            const introText = "今天是玩具日，每個小朋友都會帶玩具回校分享。";
+            const u = new SpeechSynthesisUtterance(introText);
+            u.lang = 'zh-HK'; 
+            u.rate = 0.85; 
+            u.pitch = 1.2; 
+            window.speechSynthesis.speak(u);
+
+            // 【終極解法】不依賴瀏覽器判斷，直接強制等待 6 秒鐘 (語音讀完大約 5~6 秒)
+            setTimeout(() => {
+                introDiv.style.transition = "opacity 1s";
+                introDiv.style.opacity = "0";
+                
+                // 等待 1 秒讓字體淡出後，才正式呼叫玩具出來
+                setTimeout(() => {
+                    introDiv.style.display = 'none';
+                    spawnItem(); 
+                }, 1000);
+                
+            }, 6000); 
+        }
+
+        function spawnItem() {
+            if(!state.playing || state.score >= state.target) {
+                if(state.score >= state.target) setTimeout(gameWin, 1000);
+                return;
+            }
+
+            const data = config.activeItems[Math.floor(Math.random() * config.activeItems.length)];
+            const el = document.createElement('div');
+            el.className = 'game-item';
+            el.innerText = data.emoji;
+            el.style.fontSize = config.sizeVW + 'vw';
+            
+            el.style.opacity = '0'; 
+            document.getElementById('scene-game').appendChild(el);
+
+            const rect = el.getBoundingClientRect();
+            const winW = window.innerWidth;
+            const winH = window.innerHeight;
+
+            const padding = 30; 
+            const topSafeArea = 150; 
+
+            const minX = padding;
+            const maxX = winW - rect.width - padding;
+            const minY = topSafeArea;
+            const maxY = winH - rect.height - padding;
+
+            const randomX = Math.random() * (maxX - minX) + minX;
+            const randomY = Math.random() * (maxY - minY) + minY;
+
+            el.style.left = Math.max(0, randomX) + 'px';
+            el.style.top = Math.max(0, randomY) + 'px';
+            
+            requestAnimationFrame(() => {
+                el.style.opacity = '1';
+            });
+
+            el.addEventListener('touchstart', (e) => {
+                e.preventDefault(); 
+                lockItem(el, data);
+            });
+            el.onmouseenter = () => el.classList.add('item-focus');
+            el.onmouseleave = () => el.classList.remove('item-focus');
+            el.onclick = () => lockItem(el, data);
+        }
+
+        function lockItem(el, data) {
+            if(el.isLocked) return;
+            el.isLocked = true;
+            el.classList.add('item-locked');
+            
+            speak(data.name + "！" + data.text);
+
+            setTimeout(() => {
+                const basket = document.getElementById('basket-icon').getBoundingClientRect();
+                const currentRect = el.getBoundingClientRect();
+                
+                el.style.left = currentRect.left + 'px';
+                el.style.top = currentRect.top + 'px';
+                el.offsetHeight; 
+
+                el.style.transition = "all 1s cubic-bezier(0.25, 1, 0.5, 1)";
+                el.style.left = (basket.left + 20) + "px";
+                el.style.top = (basket.top + 20) + "px";
+                el.style.transform = "scale(0.2)";
+                el.style.opacity = "0.2";
+
+                setTimeout(() => {
+                    const mini = document.createElement('span');
+                    mini.innerText = data.emoji;
+                    mini.style.fontSize = "35px"; 
+                    document.getElementById('collection-area').appendChild(mini);
+                    el.remove();
+                    state.score++;
+                    spawnItem();
+                }, 1000);
+            }, 2500); 
+        }
+
+        function speak(text) {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(text);
+            u.lang = 'zh-HK'; 
+            u.rate = 0.85; 
+            u.pitch = 1.2; 
+            window.speechSynthesis.speak(u);
+        }
+
+        function gameWin() {
+            state.playing = false;
+            document.getElementById('scene-end').style.display = 'flex';
+            document.getElementById('end-collection').innerHTML = document.getElementById('collection-area').innerHTML.replace('<span style="color:#333; font-weight:bold; font-size:22px;">玩具箱: </span>', '');
+            speak("好叻呀！最後小美邀請小樂一起玩遊戲，真開心！");
+        }
+
+        function goHome() {
+            state.playing = false;
+            location.reload(); 
+        }
+
+        document.addEventListener('mousemove', e => {
+            const c = document.getElementById('visual-cursor');
+            c.style.display = 'block';
+            c.style.left = e.clientX + 'px';
+            c.style.top = e.clientY + 'px';
+        });
+        
+        document.addEventListener('touchmove', e => {
+            const c = document.getElementById('visual-cursor');
+            c.style.display = 'block';
+            c.style.left = e.touches[0].clientX + 'px';
+            c.style.top = e.touches[0].clientY + 'px';
+        });
+    </script>
+</body>
+</html>
